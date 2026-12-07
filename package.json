@@ -16,7 +16,7 @@
     "bench:native": "node scripts/benchmark-fuse.mjs --native"
   },
   "dependencies": {
-    "@kapoorlabs/kiara-ts": "^1.2.1",
+    "@kapoorlabs/kiara-ts": "^1.2.2",
     "monaco-editor": "^0.55.1",
     "papaparse": "^5.5.3"
   },
