@@ -25,11 +25,53 @@ npm run dev
 
 Open the local URL shown by Vite (usually `http://localhost:5173`).
 Use Node.js 24 or newer for the test and coverage commands. This project uses
-`@kapoorlabs/kiara-ts` **1.2.1** from npm, whose search behavior follows the
+`@kapoorlabs/kiara-ts` **1.2.2** from npm, whose search behavior follows the
 Java Kiara reference; see the library's
 [1.2.1 migration notes](https://github.com/kapoorlabs/kiara-ts/blob/main/CHANGELOG.md).
 The [implementation plan](./docs/kiara-ts-search-optimization-plan.md)
 records the earlier optimization scope.
+
+## Use KiaraDB in your own project
+
+Install the library and paste this verified snippet — it compiles under
+`tsc --strict` and runs against the published package:
+
+```bash
+npm install @kapoorlabs/kiara-ts
+```
+
+```ts
+import {
+  Store, defineSchema, textField, numberField, createCondition, Operator,
+} from "@kapoorlabs/kiara-ts";
+
+type Product = { title: string; year: number };
+
+const schema = defineSchema<Product>([
+  textField("title", { caseInsensitive: true }),
+  numberField("year"),
+]);
+
+const store = new Store(schema);
+store.loadRows([
+  { title: "Interstellar", year: 2014 },
+  { title: "Inception", year: 2010 },
+]);
+store.prepare();
+
+const hits = store.search(
+  [createCondition({ field: "year", operator: Operator.BETWEEN, lowerValue: 2010, upperValue: 2015 })],
+  10,
+);
+
+console.log(hits); // rows matching 2010 <= year <= 2015
+```
+
+The playground shows the same snippet under **Use KiaraDB in your own project**
+with one-click copy buttons; the **Copy script** and **Copy result** buttons
+move any query you build here straight into your code. See the library's
+[usage guide](https://github.com/kapoorlabs/kiara-ts/blob/main/docs/usage.md)
+for workers, decorators, normalization profiles, and store lifecycle.
 
 ## Application examples and articles
 
@@ -288,6 +330,14 @@ review counts. No additional rows are created by these transformations.
    active dataset (including uploaded datasets).
 5. Click **Run script** or press **Ctrl+Enter** (**Cmd+Enter** on macOS).
 6. View formatted JSON output in the **Result** panel.
+
+New visitors see a hero banner with the measured KiaraDB-versus-Fuse.js speedup;
+**Run your first query** executes the starter script immediately, and the banner
+can be dismissed (the choice is remembered). **Copy script** and **Copy result**
+buttons transfer the current script or JSON output to the clipboard, and the
+**Use KiaraDB in your own project** card provides the install command and a
+verified starter snippet with one-click copy. The layout adapts to phone-sized
+screens.
 
 **Reset script** restores the selected example (or the dataset starter).
 The Monaco editor provides syntax highlighting, hover information, bracket

@@ -392,4 +392,129 @@ summary {
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
+
+  .dataset-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .dataset-menu .menu-item {
+    flex: 1 1 auto;
+  }
+
+  .content {
+    padding: 1rem 0.75rem;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-actions {
+    flex-wrap: wrap;
+  }
+
+  .hero-dismiss {
+    top: 0.4rem;
+    right: 0.4rem;
+  }
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid rgba(110, 168, 254, 0.45);
+  border-radius: 0.75rem;
+  background: linear-gradient(120deg, rgba(110, 168, 254, 0.16), rgba(110, 168, 254, 0.04) 55%, transparent);
+}
+
+.hero h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+}
+
+.hero p {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--text);
+}
+
+.hero strong {
+  color: var(--accent);
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-shrink: 0;
+}
+
+.hero-actions a {
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.hero-dismiss {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.hero-dismiss:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.code-row {
+  position: relative;
+  margin: 0.75rem 0 0;
+}
+
+.code-row pre {
+  margin: 0;
+  padding: 0.85rem 7rem 0.85rem 1rem;
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+
+.copy-button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.copy-button:hover {
+  border-color: var(--accent);
 }
