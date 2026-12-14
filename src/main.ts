@@ -7,6 +7,7 @@ import { createApplicationExamples, type ApplicationExample } from "./applicatio
 import { PARTS_DEFINITION } from "./parts-finder.ts";
 import { FEATURE_DEMOS, RETAIL_DEFINITION } from "./business-demos.ts";
 import { INSTALL_COMMAND, QUICKSTART_SNIPPET } from "./quickstart.ts";
+import { encodeShareState, readShareState, type ShareState } from "./share.ts";
 import {
   BUILT_IN_DATASETS, buildStore, parseDatasetCsv,
   type DatasetDefinition, type FieldKind, type NormalizationProfileValue,
@@ -60,6 +61,7 @@ app.innerHTML = `
           <h2>Search script</h2>
           <div class="card-actions">
             <button id="copy-script" class="secondary-button" type="button">Copy script</button>
+            <button id="copy-link" class="secondary-button" type="button">Copy link</button>
             <button id="reset-script" class="secondary-button" type="button">Reset script</button>
           </div>
         </div>
@@ -125,6 +127,7 @@ const heroRunButton = requireElement<HTMLButtonElement>("#hero-run");
 const heroDismissButton = requireElement<HTMLButtonElement>("#hero-dismiss");
 const heroQuickstartLink = requireElement<HTMLAnchorElement>("#hero-quickstart-link");
 const copyScriptButton = requireElement<HTMLButtonElement>("#copy-script");
+const copyLinkButton = requireElement<HTMLButtonElement>("#copy-link");
 const copyResultButton = requireElement<HTMLButtonElement>("#copy-result");
 const quickstartInstall = requireElement<HTMLElement>("#quickstart-install");
 const quickstartCode = requireElement<HTMLElement>("#quickstart-code");
@@ -201,7 +204,13 @@ uploadFileInput.addEventListener("change", async () => {
 });
 
 renderDatasetMenu();
-void selectDataset(BUILT_IN_DATASETS[0]);
+const sharedQuery = readShareState(window.location.hash);
+if (sharedQuery) {
+  hero.hidden = true;
+  void restoreSharedQuery(sharedQuery);
+} else {
+  void selectDataset(BUILT_IN_DATASETS[0]);
+}
 
 const HERO_DISMISSED_KEY = "kiara-hero-dismissed";
 quickstartInstall.textContent = INSTALL_COMMAND;
@@ -221,6 +230,8 @@ heroDismissButton.addEventListener("click", () => {
 heroQuickstartScroll();
 copyScriptButton.addEventListener("click", () =>
   void copyToClipboard(scriptEditor.getValue(), copyScriptButton, "Copy script"));
+copyLinkButton.addEventListener("click", () =>
+  void copyToClipboard(buildShareUrl(), copyLinkButton, "Copy link"));
 copyResultButton.addEventListener("click", () =>
   void copyToClipboard(resultOutput.textContent ?? "", copyResultButton, "Copy result"));
 document.querySelectorAll<HTMLButtonElement>(".copy-button[data-copy-target]").forEach((button) => {
@@ -235,6 +246,22 @@ function heroQuickstartScroll(): void {
     event.preventDefault();
     document.querySelector("#quickstart-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
+}
+
+function buildShareUrl(): string {
+  const state: ShareState = {
+    datasetId: activeDataset?.id ?? selectedId,
+    script: scriptEditor.getValue(),
+  };
+  return `${window.location.origin}${window.location.pathname}#${encodeShareState(state)}`;
+}
+
+async function restoreSharedQuery(state: ShareState): Promise<void> {
+  const definition = BUILT_IN_DATASETS.find((dataset) => dataset.id === state.datasetId) ?? BUILT_IN_DATASETS[0];
+  await selectDataset(definition);
+  if (!activeStore) return;
+  scriptEditor.setValue(state.script);
+  runScriptButton.click();
 }
 
 async function copyToClipboard(text: string, button: HTMLButtonElement, label: string): Promise<void> {

@@ -43,9 +43,12 @@ export function createScriptEditor(container: HTMLElement) {
     noLib: false,
   });
   const model = monaco.editor.createModel("", "javascript", monaco.Uri.parse("inmemory://kiara/query.js"));
+  const themeMedia = window.matchMedia("(prefers-color-scheme: light)");
+  const applyEditorTheme = () => monaco.editor.setTheme(themeMedia.matches ? "vs" : "vs-dark");
+  themeMedia.addEventListener("change", applyEditorTheme);
   const editor = monaco.editor.create(container, {
     model,
-    theme: "vs-dark",
+    theme: themeMedia.matches ? "vs" : "vs-dark",
     automaticLayout: true,
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
@@ -177,6 +180,7 @@ interface KiaraRequest {
       });
     },
     dispose() {
+      themeMedia.removeEventListener("change", applyEditorTheme);
       markerListener.dispose();
       completions.dispose();
       types?.dispose();

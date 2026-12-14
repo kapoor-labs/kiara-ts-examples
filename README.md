@@ -334,10 +334,13 @@ review counts. No additional rows are created by these transformations.
 New visitors see a hero banner with the measured KiaraDB-versus-Fuse.js speedup;
 **Run your first query** executes the starter script immediately, and the banner
 can be dismissed (the choice is remembered). **Copy script** and **Copy result**
-buttons transfer the current script or JSON output to the clipboard, and the
-**Use KiaraDB in your own project** card provides the install command and a
-verified starter snippet with one-click copy. The layout adapts to phone-sized
-screens.
+buttons transfer the current script or JSON output to the clipboard, and
+**Copy link** copies a URL that reopens this exact dataset and script — opening
+it restores the query and runs it automatically, so sharing a working demo is
+one paste away. The **Use KiaraDB in your own project** card provides the
+install command and a verified starter snippet with one-click copy. The layout
+adapts to phone-sized screens, and the theme follows the system light/dark
+preference.
 
 **Reset script** restores the selected example (or the dataset starter).
 The Monaco editor provides syntax highlighting, hover information, bracket
