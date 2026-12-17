@@ -337,7 +337,12 @@ can be dismissed (the choice is remembered). **Copy script** and **Copy result**
 buttons transfer the current script or JSON output to the clipboard, and
 **Copy link** copies a URL that reopens this exact dataset and script — opening
 it restores the query and runs it automatically, so sharing a working demo is
-one paste away. The **Use KiaraDB in your own project** card provides the
+one paste away. After the first run the address bar continuously carries that
+same share link, so copying the URL from the browser is always enough, and a
+malformed share link falls back to the default dataset with a clear notice.
+**Download JSON** and **Download CSV** export the current result panel (CSV
+supports array results, including a single value column for dictionary
+predictions). The **Use KiaraDB in your own project** card provides the
 install command and a verified starter snippet with one-click copy. The layout
 adapts to phone-sized screens, and the theme follows the system light/dark
 preference.

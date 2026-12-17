@@ -179,6 +179,9 @@ interface KiaraRequest {
         run,
       });
     },
+    onChange(listener: () => void): monaco.IDisposable {
+      return model.onDidChangeContent(listener);
+    },
     dispose() {
       themeMedia.removeEventListener("change", applyEditorTheme);
       markerListener.dispose();

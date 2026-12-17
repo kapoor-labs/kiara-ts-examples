@@ -8,6 +8,7 @@ import { PARTS_DEFINITION } from "./parts-finder.ts";
 import { FEATURE_DEMOS, RETAIL_DEFINITION } from "./business-demos.ts";
 import { INSTALL_COMMAND, QUICKSTART_SNIPPET } from "./quickstart.ts";
 import { encodeShareState, readShareState, type ShareState } from "./share.ts";
+import { downloadTextFile, toCsv, toCsvRows } from "./download.ts";
 import {
   BUILT_IN_DATASETS, buildStore, parseDatasetCsv,
   type DatasetDefinition, type FieldKind, type NormalizationProfileValue,
@@ -80,7 +81,11 @@ app.innerHTML = `
       <section class="card">
         <div class="card-title-row">
           <h2>Result</h2>
-          <button id="copy-result" class="secondary-button" type="button">Copy result</button>
+          <div class="card-actions">
+            <button id="copy-result" class="secondary-button" type="button">Copy result</button>
+            <button id="download-json" class="secondary-button" type="button">Download JSON</button>
+            <button id="download-csv" class="secondary-button" type="button">Download CSV</button>
+          </div>
         </div>
         <pre id="result-output"></pre>
       </section>
@@ -129,6 +134,8 @@ const heroQuickstartLink = requireElement<HTMLAnchorElement>("#hero-quickstart-l
 const copyScriptButton = requireElement<HTMLButtonElement>("#copy-script");
 const copyLinkButton = requireElement<HTMLButtonElement>("#copy-link");
 const copyResultButton = requireElement<HTMLButtonElement>("#copy-result");
+const downloadJsonButton = requireElement<HTMLButtonElement>("#download-json");
+const downloadCsvButton = requireElement<HTMLButtonElement>("#download-csv");
 const quickstartInstall = requireElement<HTMLElement>("#quickstart-install");
 const quickstartCode = requireElement<HTMLElement>("#quickstart-code");
 
@@ -139,6 +146,9 @@ let selectedId = BUILT_IN_DATASETS[0].id;
 let loading = false;
 let loadController: AbortController | undefined;
 let selectedApplication: ApplicationExample | undefined;
+let shareSyncArmed = false;
+let shareHashTimer: number | undefined;
+let scriptChangeDisposable: { dispose(): void } | undefined;
 interface PreparedDataset {
   readonly dataset: PlaygroundDataset;
   readonly store: Store<AnyRow>;
@@ -156,6 +166,8 @@ selectDataset);
 import.meta.hot?.dispose(() => {
   loadController?.abort();
   applications.dispose();
+  window.clearTimeout(shareHashTimer);
+  scriptChangeDisposable?.dispose();
   scriptEditor.dispose();
 });
 
@@ -173,6 +185,8 @@ for (const example of ["typeahead", "runtime-config", "parts-finder", ...FEATURE
 
 runScriptButton.addEventListener("click", () => {
   if (loading || !activeStore) return;
+  shareSyncArmed = true;
+  syncShareHash();
   try {
     const started = performance.now();
     const response = executeScriptRequest(activeStore, evaluateScript(scriptEditor.getValue()));
@@ -204,10 +218,18 @@ uploadFileInput.addEventListener("change", async () => {
 });
 
 renderDatasetMenu();
+scriptChangeDisposable = scriptEditor.onChange(() => {
+  window.clearTimeout(shareHashTimer);
+  shareHashTimer = window.setTimeout(syncShareHash, 500);
+});
 const sharedQuery = readShareState(window.location.hash);
 if (sharedQuery) {
   hero.hidden = true;
+  shareSyncArmed = true;
   void restoreSharedQuery(sharedQuery);
+} else if (window.location.hash) {
+  void selectDataset(BUILT_IN_DATASETS[0]).then(() =>
+    setStatus("This shared link was invalid — the default dataset loaded instead.", true));
 } else {
   void selectDataset(BUILT_IN_DATASETS[0]);
 }
@@ -232,6 +254,8 @@ copyScriptButton.addEventListener("click", () =>
   void copyToClipboard(scriptEditor.getValue(), copyScriptButton, "Copy script"));
 copyLinkButton.addEventListener("click", () =>
   void copyToClipboard(buildShareUrl(), copyLinkButton, "Copy link"));
+downloadJsonButton.addEventListener("click", exportResultJson);
+downloadCsvButton.addEventListener("click", exportResultCsv);
 copyResultButton.addEventListener("click", () =>
   void copyToClipboard(resultOutput.textContent ?? "", copyResultButton, "Copy result"));
 document.querySelectorAll<HTMLButtonElement>(".copy-button[data-copy-target]").forEach((button) => {
@@ -248,18 +272,77 @@ function heroQuickstartScroll(): void {
   });
 }
 
-function buildShareUrl(): string {
+function buildSharePath(): string {
   const state: ShareState = {
     datasetId: activeDataset?.id ?? selectedId,
     script: scriptEditor.getValue(),
   };
-  return `${window.location.origin}${window.location.pathname}#${encodeShareState(state)}`;
+  return `${window.location.pathname}${window.location.search}#${encodeShareState(state)}`;
+}
+
+function buildShareUrl(): string {
+  return `${window.location.origin}${buildSharePath()}`;
+}
+
+function syncShareHash(): void {
+  if (!shareSyncArmed || (!activeDataset && !activeStore)) return;
+  const desired = buildSharePath();
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (current !== desired) window.history.replaceState(null, "", desired);
+}
+
+function currentResultText(): string {
+  return resultOutput.textContent ?? "";
+}
+
+function isValidJson(text: string): boolean {
+  try {
+    JSON.parse(text) as unknown;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function exportResultJson(): void {
+  const text = currentResultText();
+  if (!text.trim() || !isValidJson(text)) {
+    setStatus("Run a successful script first — the result panel has nothing to export.", true);
+    return;
+  }
+  if (downloadTextFile("kiara-result.json", text, "application/json")) {
+    setStatus("Result downloaded as kiara-result.json.", false);
+  } else {
+    setStatus("Download failed — copy the result instead.", true);
+  }
+}
+
+function exportResultCsv(): void {
+  const text = currentResultText();
+  if (!text.trim() || !isValidJson(text)) {
+    setStatus("Run a successful script first — the result panel has nothing to export.", true);
+    return;
+  }
+  const parsed = JSON.parse(text) as unknown;
+  if (!Array.isArray(parsed)) {
+    setStatus("CSV export supports array results; use JSON download or Copy result instead.", true);
+    return;
+  }
+  const csv = toCsv(toCsvRows(parsed));
+  if (downloadTextFile("kiara-result.csv", csv, "text/csv")) {
+    setStatus(`Result downloaded as kiara-result.csv (${parsed.length.toLocaleString()} rows).`, false);
+  } else {
+    setStatus("Download failed — copy the result instead.", true);
+  }
 }
 
 async function restoreSharedQuery(state: ShareState): Promise<void> {
   const definition = BUILT_IN_DATASETS.find((dataset) => dataset.id === state.datasetId) ?? BUILT_IN_DATASETS[0];
   await selectDataset(definition);
   if (!activeStore) return;
+  if (definition.id !== state.datasetId) {
+    setStatus(`Shared dataset "${state.datasetId}" is unavailable — loaded ${definition.label} instead.`, true);
+  }
   scriptEditor.setValue(state.script);
   runScriptButton.click();
 }
