@@ -6,6 +6,9 @@ import { evaluateScript, executeScriptRequest, type AnyRow } from "./query.ts";
 import { createApplicationExamples, type ApplicationExample } from "./application-examples.ts";
 import { PARTS_DEFINITION } from "./parts-finder.ts";
 import { FEATURE_DEMOS, RETAIL_DEFINITION } from "./business-demos.ts";
+import { INSTALL_COMMAND, QUICKSTART_SNIPPET } from "./quickstart.ts";
+import { encodeShareState, readShareState, type ShareState } from "./share.ts";
+import { downloadTextFile, toCsv, toCsvRows } from "./download.ts";
 import {
   BUILT_IN_DATASETS, buildStore, parseDatasetCsv,
   type DatasetDefinition, type FieldKind, type NormalizationProfileValue,
@@ -31,6 +34,17 @@ app.innerHTML = `
       <div class="byod-note">Upload JSON with <code>fields</code> and <code>rows</code>. See README for format.</div>
     </aside>
     <main class="content">
+      <section id="hero" class="hero">
+        <div class="hero-copy">
+          <h2>Structured search, entirely in your browser</h2>
+          <p>KiaraDB indexes data client-side and answered exact queries <strong>42–2,227× faster</strong> than Fuse.js in our benchmarks — no server, no backend, verified results. Pick a dataset, run a script, then take it into your app.</p>
+        </div>
+        <div class="hero-actions">
+          <button id="hero-run" class="primary-button" type="button">Run your first query</button>
+          <a href="#quickstart-card" id="hero-quickstart-link">Install in your app ↓</a>
+        </div>
+        <button id="hero-dismiss" class="hero-dismiss" type="button" aria-label="Dismiss introduction">×</button>
+      </section>
       <div id="query-playground" class="playground-panels">
       <section class="card">
         <h2 id="dataset-title">Loading Movies...</h2>
@@ -46,7 +60,11 @@ app.innerHTML = `
       <section class="card">
         <div class="card-title-row">
           <h2>Search script</h2>
-          <button id="reset-script" class="secondary-button" type="button">Reset script</button>
+          <div class="card-actions">
+            <button id="copy-script" class="secondary-button" type="button">Copy script</button>
+            <button id="copy-link" class="secondary-button" type="button">Copy link</button>
+            <button id="reset-script" class="secondary-button" type="button">Reset script</button>
+          </div>
         </div>
         <label for="example-select">Guided query examples</label>
         <select id="example-select"></select>
@@ -61,8 +79,28 @@ app.innerHTML = `
         </div>
       </section>
       <section class="card">
-        <h2>Result</h2>
+        <div class="card-title-row">
+          <h2>Result</h2>
+          <div class="card-actions">
+            <button id="copy-result" class="secondary-button" type="button">Copy result</button>
+            <button id="download-json" class="secondary-button" type="button">Download JSON</button>
+            <button id="download-csv" class="secondary-button" type="button">Download CSV</button>
+          </div>
+        </div>
         <pre id="result-output"></pre>
+      </section>
+      <section class="card" id="quickstart-card">
+        <h2>Use KiaraDB in your own project</h2>
+        <p class="muted">This playground runs the same API published on npm. Install it and paste the snippet below — a complete prepared store and query in a few lines.</p>
+        <div class="code-row">
+          <pre><code id="quickstart-install"></code></pre>
+          <button class="copy-button" type="button" data-copy-target="quickstart-install">Copy</button>
+        </div>
+        <div class="code-row">
+          <pre><code id="quickstart-code"></code></pre>
+          <button class="copy-button" type="button" data-copy-target="quickstart-code">Copy</button>
+        </div>
+        <p class="muted">Full API guide: <a href="https://github.com/kapoorlabs/kiara-ts/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">library usage</a>.</p>
       </section>
       </div>
       <div id="application-examples" class="application-panels" hidden></div>
@@ -89,6 +127,17 @@ const statusText = requireElement<HTMLElement>("#status-text");
 const resultOutput = requireElement<HTMLElement>("#result-output");
 const queryPlayground = requireElement<HTMLElement>("#query-playground");
 const applicationMenu = requireElement<HTMLElement>("#application-menu");
+const hero = requireElement<HTMLElement>("#hero");
+const heroRunButton = requireElement<HTMLButtonElement>("#hero-run");
+const heroDismissButton = requireElement<HTMLButtonElement>("#hero-dismiss");
+const heroQuickstartLink = requireElement<HTMLAnchorElement>("#hero-quickstart-link");
+const copyScriptButton = requireElement<HTMLButtonElement>("#copy-script");
+const copyLinkButton = requireElement<HTMLButtonElement>("#copy-link");
+const copyResultButton = requireElement<HTMLButtonElement>("#copy-result");
+const downloadJsonButton = requireElement<HTMLButtonElement>("#download-json");
+const downloadCsvButton = requireElement<HTMLButtonElement>("#download-csv");
+const quickstartInstall = requireElement<HTMLElement>("#quickstart-install");
+const quickstartCode = requireElement<HTMLElement>("#quickstart-code");
 
 let uploadedDataset: PlaygroundDataset | undefined;
 let activeDataset: PlaygroundDataset | undefined;
@@ -97,6 +146,9 @@ let selectedId = BUILT_IN_DATASETS[0].id;
 let loading = false;
 let loadController: AbortController | undefined;
 let selectedApplication: ApplicationExample | undefined;
+let shareSyncArmed = false;
+let shareHashTimer: number | undefined;
+let scriptChangeDisposable: { dispose(): void } | undefined;
 interface PreparedDataset {
   readonly dataset: PlaygroundDataset;
   readonly store: Store<AnyRow>;
@@ -114,6 +166,8 @@ selectDataset);
 import.meta.hot?.dispose(() => {
   loadController?.abort();
   applications.dispose();
+  window.clearTimeout(shareHashTimer);
+  scriptChangeDisposable?.dispose();
   scriptEditor.dispose();
 });
 
@@ -131,6 +185,8 @@ for (const example of ["typeahead", "runtime-config", "parts-finder", ...FEATURE
 
 runScriptButton.addEventListener("click", () => {
   if (loading || !activeStore) return;
+  shareSyncArmed = true;
+  syncShareHash();
   try {
     const started = performance.now();
     const response = executeScriptRequest(activeStore, evaluateScript(scriptEditor.getValue()));
@@ -162,7 +218,173 @@ uploadFileInput.addEventListener("change", async () => {
 });
 
 renderDatasetMenu();
-void selectDataset(BUILT_IN_DATASETS[0]);
+scriptChangeDisposable = scriptEditor.onChange(() => {
+  window.clearTimeout(shareHashTimer);
+  shareHashTimer = window.setTimeout(syncShareHash, 500);
+});
+const sharedQuery = readShareState(window.location.hash);
+if (sharedQuery) {
+  hero.hidden = true;
+  shareSyncArmed = true;
+  void restoreSharedQuery(sharedQuery);
+} else if (window.location.hash) {
+  void selectDataset(BUILT_IN_DATASETS[0]).then(() =>
+    setStatus("This shared link was invalid — the default dataset loaded instead.", true));
+} else {
+  void selectDataset(BUILT_IN_DATASETS[0]);
+}
+
+const HERO_DISMISSED_KEY = "kiara-hero-dismissed";
+quickstartInstall.textContent = INSTALL_COMMAND;
+quickstartCode.textContent = QUICKSTART_SNIPPET;
+if (readHeroDismissed()) hero.hidden = true;
+heroRunButton.addEventListener("click", () => {
+  if (selectedApplication) {
+    void selectDataset(BUILT_IN_DATASETS[0]).then(() => runScriptButton.click());
+  } else {
+    runScriptButton.click();
+  }
+});
+heroDismissButton.addEventListener("click", () => {
+  hero.hidden = true;
+  rememberHeroDismissed();
+});
+heroQuickstartScroll();
+copyScriptButton.addEventListener("click", () =>
+  void copyToClipboard(scriptEditor.getValue(), copyScriptButton, "Copy script"));
+copyLinkButton.addEventListener("click", () =>
+  void copyToClipboard(buildShareUrl(), copyLinkButton, "Copy link"));
+downloadJsonButton.addEventListener("click", exportResultJson);
+downloadCsvButton.addEventListener("click", exportResultCsv);
+copyResultButton.addEventListener("click", () =>
+  void copyToClipboard(resultOutput.textContent ?? "", copyResultButton, "Copy result"));
+document.querySelectorAll<HTMLButtonElement>(".copy-button[data-copy-target]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const source = requireElement<HTMLElement>(`#${button.dataset.copyTarget}`);
+    void copyToClipboard(source.textContent ?? "", button, "Copy");
+  });
+});
+
+function heroQuickstartScroll(): void {
+  heroQuickstartLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    document.querySelector("#quickstart-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
+function buildSharePath(): string {
+  const state: ShareState = {
+    datasetId: activeDataset?.id ?? selectedId,
+    script: scriptEditor.getValue(),
+  };
+  return `${window.location.pathname}${window.location.search}#${encodeShareState(state)}`;
+}
+
+function buildShareUrl(): string {
+  return `${window.location.origin}${buildSharePath()}`;
+}
+
+function syncShareHash(): void {
+  if (!shareSyncArmed || (!activeDataset && !activeStore)) return;
+  const desired = buildSharePath();
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (current !== desired) window.history.replaceState(null, "", desired);
+}
+
+function currentResultText(): string {
+  return resultOutput.textContent ?? "";
+}
+
+function isValidJson(text: string): boolean {
+  try {
+    JSON.parse(text) as unknown;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function exportResultJson(): void {
+  const text = currentResultText();
+  if (!text.trim() || !isValidJson(text)) {
+    setStatus("Run a successful script first — the result panel has nothing to export.", true);
+    return;
+  }
+  if (downloadTextFile("kiara-result.json", text, "application/json")) {
+    setStatus("Result downloaded as kiara-result.json.", false);
+  } else {
+    setStatus("Download failed — copy the result instead.", true);
+  }
+}
+
+function exportResultCsv(): void {
+  const text = currentResultText();
+  if (!text.trim() || !isValidJson(text)) {
+    setStatus("Run a successful script first — the result panel has nothing to export.", true);
+    return;
+  }
+  const parsed = JSON.parse(text) as unknown;
+  if (!Array.isArray(parsed)) {
+    setStatus("CSV export supports array results; use JSON download or Copy result instead.", true);
+    return;
+  }
+  const csv = toCsv(toCsvRows(parsed));
+  if (downloadTextFile("kiara-result.csv", csv, "text/csv")) {
+    setStatus(`Result downloaded as kiara-result.csv (${parsed.length.toLocaleString()} rows).`, false);
+  } else {
+    setStatus("Download failed — copy the result instead.", true);
+  }
+}
+
+async function restoreSharedQuery(state: ShareState): Promise<void> {
+  const definition = BUILT_IN_DATASETS.find((dataset) => dataset.id === state.datasetId) ?? BUILT_IN_DATASETS[0];
+  await selectDataset(definition);
+  if (!activeStore) return;
+  if (definition.id !== state.datasetId) {
+    setStatus(`Shared dataset "${state.datasetId}" is unavailable — loaded ${definition.label} instead.`, true);
+  }
+  scriptEditor.setValue(state.script);
+  runScriptButton.click();
+}
+
+async function copyToClipboard(text: string, button: HTMLButtonElement, label: string): Promise<void> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.append(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      textarea.remove();
+    }
+    button.textContent = "Copied ✓";
+  } catch {
+    button.textContent = "Copy failed";
+  } finally {
+    window.setTimeout(() => { button.textContent = label; }, 1500);
+  }
+}
+
+function readHeroDismissed(): boolean {
+  try {
+    return localStorage.getItem(HERO_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberHeroDismissed(): void {
+  try {
+    localStorage.setItem(HERO_DISMISSED_KEY, "1");
+  } catch {
+    // Private browsing modes reject storage access; the hero simply reappears next visit.
+  }
+}
 
 function renderDatasetMenu(): void {
   datasetMenu.replaceChildren();

@@ -11,6 +11,30 @@
   --accent: #6ea8fe;
   --border: #2c3342;
   --error: #ff7070;
+  --accent-rgb: 110, 168, 254;
+  --status-ok: #8fe59f;
+  --result-bg: #11151e;
+  --sidebar-gradient: linear-gradient(180deg, #151923, #12151d);
+  --panel-hover: #25374f;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f4f6fb;
+    --panel: #ffffff;
+    --panel-strong: #e9edf5;
+    --text: #1d2536;
+    --muted: #5b6579;
+    --accent: #2f6bdb;
+    --accent-rgb: 47, 107, 219;
+    --border: #c9d2e3;
+    --error: #b33636;
+    --status-ok: #1e7a3c;
+    --result-bg: #f7f9fc;
+    --sidebar-gradient: linear-gradient(180deg, #eef1f8, #e7ebf4);
+    --panel-hover: #d7e2f5;
+  }
 }
 
 * {
@@ -19,6 +43,16 @@
 
 [hidden] {
   display: none !important;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 body {
@@ -47,7 +81,7 @@ textarea {
 .sidebar {
   border-right: 1px solid var(--border);
   padding: 1.25rem;
-  background: linear-gradient(180deg, #151923, #12151d);
+  background: var(--sidebar-gradient);
 }
 
 .sidebar h1 {
@@ -96,7 +130,7 @@ textarea {
 }
 
 .menu-item.active {
-  background: rgba(110, 168, 254, 0.14);
+  background: rgba(var(--accent-rgb), 0.14);
   border-color: var(--accent);
 }
 
@@ -122,8 +156,8 @@ a {
 }
 
 .primary-button {
-  background: rgba(110, 168, 254, 0.18);
-  border-color: rgba(110, 168, 254, 0.7);
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.7);
 }
 
 #upload-dataset {
@@ -213,7 +247,7 @@ summary {
 }
 
 .status {
-  color: #8fe59f;
+  color: var(--status-ok);
 }
 
 .status.error {
@@ -222,7 +256,7 @@ summary {
 
 #result-output,
 .example-output {
-  background: #11151e;
+  background: var(--result-bg);
   border: 1px solid var(--border);
   border-radius: 0.6rem;
   padding: 0.75rem;
@@ -284,7 +318,7 @@ summary {
 
 .prediction-option:hover,
 .prediction-option[aria-selected="true"] {
-  background: #25374f;
+  background: var(--panel-hover);
   outline: 1px solid var(--accent);
 }
 
@@ -392,4 +426,130 @@ summary {
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
+
+  .dataset-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .dataset-menu .menu-item {
+    flex: 1 1 auto;
+  }
+
+  .content {
+    padding: 1rem 0.75rem;
+  }
+
+  .hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-actions {
+    flex-wrap: wrap;
+  }
+
+  .hero-dismiss {
+    top: 0.4rem;
+    right: 0.4rem;
+  }
+}
+
+.hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  border-radius: 0.75rem;
+  background: linear-gradient(120deg, rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.04) 55%, transparent);
+}
+
+.hero h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+}
+
+.hero p {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--text);
+}
+
+.hero strong {
+  color: var(--accent);
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  flex-shrink: 0;
+}
+
+.hero-actions a {
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.hero-dismiss {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  line-height: 1;
+  border: 1px solid transparent;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.hero-dismiss:hover {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.code-row {
+  position: relative;
+  margin: 0.75rem 0 0;
+}
+
+.code-row pre {
+  margin: 0;
+  padding: 0.85rem 7rem 0.85rem 1rem;
+  background: var(--panel-strong);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+
+.copy-button {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.copy-button:hover {
+  border-color: var(--accent);
 }

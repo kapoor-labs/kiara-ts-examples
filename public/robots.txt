@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kapoor-labs.github.io/kiara-ts-examples/sitemap.xml
