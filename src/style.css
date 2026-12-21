@@ -18,8 +18,7 @@
   --panel-hover: #25374f;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
+:root[data-theme="light"] {
     color-scheme: light;
     --bg: #f4f6fb;
     --panel: #ffffff;
@@ -34,7 +33,6 @@
     --result-bg: #f7f9fc;
     --sidebar-gradient: linear-gradient(180deg, #eef1f8, #e7ebf4);
     --panel-hover: #d7e2f5;
-  }
 }
 
 * {
@@ -92,6 +90,40 @@ textarea {
 .sidebar-heading {
   margin: 1.5rem 0 0;
   font-size: 1rem;
+}
+
+.theme-toggle {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+}
+
+.theme-toggle button {
+  flex: 1;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.3rem;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.theme-toggle button:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.theme-toggle button[aria-pressed="true"] {
+  background: rgba(var(--accent-rgb), 0.14);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.sidebar-version {
+  margin-top: 1.5rem;
+  font-size: 0.8rem;
 }
 
 .playground-panels,

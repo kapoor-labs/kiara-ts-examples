@@ -344,10 +344,17 @@ malformed share link falls back to the default dataset with a clear notice.
 supports array results, including a single value column for dictionary
 predictions). The **Use KiaraDB in your own project** card provides the
 install command and a verified starter snippet with one-click copy. The layout
-adapts to phone-sized screens, and the theme follows the system light/dark
-preference.
+adapts to phone-sized screens, and the **Light / Dark / System** toggle in the
+sidebar controls the color scheme — System follows the device preference, the
+choice is remembered across visits, and the Monaco editor follows it too.
+Queries that match nothing say so explicitly with a suggestion to widen the
+filters, and the sidebar footer shows the exact `@kapoorlabs/kiara-ts` version
+powering the playground.
 
 **Reset script** restores the selected example (or the dataset starter).
+Because it replaces the script, resetting an edited script asks for a second
+click (**Confirm reset**) within a few seconds; an unmodified script resets
+immediately.
 The Monaco editor provides syntax highlighting, hover information, bracket
 matching, and validation of request/condition property types. Field suggestions
 exclude ignored indexes for filters and keyword search, but include them for

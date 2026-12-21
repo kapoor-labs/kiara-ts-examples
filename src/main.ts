@@ -9,6 +9,8 @@ import { FEATURE_DEMOS, RETAIL_DEFINITION } from "./business-demos.ts";
 import { INSTALL_COMMAND, QUICKSTART_SNIPPET } from "./quickstart.ts";
 import { encodeShareState, readShareState, type ShareState } from "./share.ts";
 import { downloadTextFile, toCsv, toCsvRows } from "./download.ts";
+import { normalizeThemePreference, resolveTheme, THEME_STORAGE_KEY, type ThemePreference } from "./theme.ts";
+import kiaraVersion from "virtual:kiara-version";
 import {
   BUILT_IN_DATASETS, buildStore, parseDatasetCsv,
   type DatasetDefinition, type FieldKind, type NormalizationProfileValue,
@@ -16,11 +18,17 @@ import {
 } from "./datasets.ts";
 
 const app = requireElement<HTMLDivElement>("#app");
+const kiaraVersionLabel = "v" + kiaraVersion;
 app.innerHTML = `
   <div class="layout">
     <aside class="sidebar">
       <h1>Kiara TS Examples</h1>
       <p class="muted">Explore thousands of real CSV records with guided Kiara queries.</p>
+      <div id="theme-toggle" class="theme-toggle" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-theme-choice="system" aria-pressed="false">System</button>
+      </div>
       <nav id="dataset-menu" class="dataset-menu" aria-label="Dataset menu"></nav>
       <h2 class="sidebar-heading">Application examples</h2>
       <nav id="application-menu" class="dataset-menu" aria-label="Application examples">
@@ -32,6 +40,7 @@ app.innerHTML = `
       <button id="upload-dataset" class="secondary-button" type="button">Import dataset JSON</button>
       <input id="upload-file" type="file" accept="application/json,.json" hidden />
       <div class="byod-note">Upload JSON with <code>fields</code> and <code>rows</code>. See README for format.</div>
+      <p class="sidebar-version muted">Powered by <a href="https://www.npmjs.com/package/@kapoorlabs/kiara-ts" target="_blank" rel="noopener noreferrer">@kapoorlabs/kiara-ts</a> ${kiaraVersionLabel}</p>
     </aside>
     <main class="content">
       <section id="hero" class="hero">
@@ -136,6 +145,7 @@ const copyLinkButton = requireElement<HTMLButtonElement>("#copy-link");
 const copyResultButton = requireElement<HTMLButtonElement>("#copy-result");
 const downloadJsonButton = requireElement<HTMLButtonElement>("#download-json");
 const downloadCsvButton = requireElement<HTMLButtonElement>("#download-csv");
+const themeToggleButton = requireElement<HTMLElement>("#theme-toggle");
 const quickstartInstall = requireElement<HTMLElement>("#quickstart-install");
 const quickstartCode = requireElement<HTMLElement>("#quickstart-code");
 
@@ -149,6 +159,49 @@ let selectedApplication: ApplicationExample | undefined;
 let shareSyncArmed = false;
 let shareHashTimer: number | undefined;
 let scriptChangeDisposable: { dispose(): void } | undefined;
+let resetConfirmTimer: number | undefined;
+let themePreference = normalizeThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
+
+const systemThemeMedia = window.matchMedia("(prefers-color-scheme: light)");
+const themeColorMetas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
+const themeColorDefaults = themeColorMetas.map((meta) => ({ media: meta.getAttribute("media") ?? "", content: meta.content }));
+
+function applyTheme(): void {
+  const theme = resolveTheme(themePreference, systemThemeMedia.matches);
+  document.documentElement.dataset.theme = theme;
+  scriptEditor.setTheme(theme === "light");
+  themeColorMetas.forEach((meta, index) => {
+    const fallback = themeColorDefaults[index];
+    if (themePreference === "system") {
+      if (fallback.media) meta.setAttribute("media", fallback.media); else meta.removeAttribute("media");
+      meta.content = fallback.content;
+    } else {
+      meta.removeAttribute("media");
+      meta.content = theme === "light" ? themeColorDefaults[0].content : themeColorDefaults[1].content;
+    }
+  });
+  for (const button of themeToggleButton.querySelectorAll<HTMLButtonElement>("button[data-theme-choice]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.themeChoice === themePreference));
+  }
+}
+
+function setThemePreference(preference: ThemePreference): void {
+  themePreference = preference;
+  window.localStorage.setItem(THEME_STORAGE_KEY, preference);
+  applyTheme();
+}
+
+const onSystemThemeChange = () => {
+  if (themePreference === "system") applyTheme();
+};
+systemThemeMedia.addEventListener("change", onSystemThemeChange);
+applyTheme();
+
+themeToggleButton.addEventListener("click", (event) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-theme-choice]");
+  if (!button) return;
+  setThemePreference(normalizeThemePreference(button.dataset.themeChoice));
+});
 interface PreparedDataset {
   readonly dataset: PlaygroundDataset;
   readonly store: Store<AnyRow>;
@@ -167,6 +220,8 @@ import.meta.hot?.dispose(() => {
   loadController?.abort();
   applications.dispose();
   window.clearTimeout(shareHashTimer);
+  window.clearTimeout(resetConfirmTimer);
+  systemThemeMedia.removeEventListener("change", onSystemThemeChange);
   scriptChangeDisposable?.dispose();
   scriptEditor.dispose();
 });
@@ -192,7 +247,8 @@ runScriptButton.addEventListener("click", () => {
     const response = executeScriptRequest(activeStore, evaluateScript(scriptEditor.getValue()));
     const elapsed = performance.now() - started;
     resultOutput.textContent = JSON.stringify(response, null, 2);
-    setStatus(`Script executed successfully in ${elapsed.toFixed(1)} ms against ${activeStore.getLoadedRowCount().toLocaleString()} indexed records.`, false);
+    const emptyResult = Array.isArray(response) && response.length === 0;
+    setStatus(`Script executed successfully in ${elapsed.toFixed(1)} ms against ${activeStore.getLoadedRowCount().toLocaleString()} indexed records.${emptyResult ? " No rows matched — try removing a condition or widening its values." : ""}`, false);
   } catch (error) {
     resultOutput.textContent = formatError(error);
     setStatus("Script failed. Review the error details.", true);
@@ -201,7 +257,25 @@ runScriptButton.addEventListener("click", () => {
 
 scriptEditor.onRun(() => runScriptButton.click());
 exampleSelect.addEventListener("change", loadSelectedExample);
-resetScriptButton.addEventListener("click", loadSelectedExample);
+resetScriptButton.addEventListener("click", () => {
+  if (resetScriptButton.dataset.confirming === "true") {
+    window.clearTimeout(resetConfirmTimer);
+    resetScriptButton.dataset.confirming = "false";
+    resetScriptButton.textContent = "Reset script";
+    loadSelectedExample();
+    return;
+  }
+  if (scriptEditor.getValue() === selectedExampleScript()) {
+    loadSelectedExample();
+    return;
+  }
+  resetScriptButton.dataset.confirming = "true";
+  resetScriptButton.textContent = "Confirm reset";
+  resetConfirmTimer = window.setTimeout(() => {
+    resetScriptButton.dataset.confirming = "false";
+    resetScriptButton.textContent = "Reset script";
+  }, 4000);
+});
 uploadDatasetButton.addEventListener("click", () => uploadFileInput.click());
 uploadFileInput.addEventListener("change", async () => {
   const [file] = uploadFileInput.files ?? [];
@@ -507,10 +581,17 @@ function applyDataset(dataset: PlaygroundDataset, store: Store<AnyRow>, millisec
   renderDatasetMenu();
 }
 
+function selectedExampleScript(): string {
+  const example = activeDataset
+    ? EXAMPLES[activeDataset.id]?.find((item) => item.id === exampleSelect.value)
+    : undefined;
+  return example ? exampleScript(example) : activeDataset?.defaultScript ?? "";
+}
+
 function loadSelectedExample(): void {
   if (!activeDataset) return;
   const example = EXAMPLES[activeDataset.id]?.find((item) => item.id === exampleSelect.value);
-  scriptEditor.setValue(example ? exampleScript(example) : activeDataset.defaultScript);
+  scriptEditor.setValue(selectedExampleScript());
   exampleDescription.textContent = example?.description ?? "The store contains the entire CSV. The result limit controls returned rows, not loaded records.";
   exampleExpected.textContent = example ? `Expected: ${example.expected}` : "";
   resultOutput.textContent = "";
