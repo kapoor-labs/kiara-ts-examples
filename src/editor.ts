@@ -126,6 +126,9 @@ export function createScriptEditor(container: HTMLElement) {
 
   return {
     getValue: () => editor.getValue(),
+    setTheme(light: boolean) {
+      monaco.editor.setTheme(light ? "vs" : "vs-dark");
+    },
     setValue(value: string) {
       editor.setValue(value);
       editor.setScrollTop(0);
@@ -175,6 +178,9 @@ interface KiaraRequest {
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
         run,
       });
+    },
+    onChange(listener: () => void): monaco.IDisposable {
+      return model.onDidChangeContent(listener);
     },
     dispose() {
       markerListener.dispose();
