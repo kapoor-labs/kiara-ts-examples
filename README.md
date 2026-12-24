@@ -342,7 +342,16 @@ same share link, so copying the URL from the browser is always enough, and a
 malformed share link falls back to the default dataset with a clear notice.
 **Download JSON** and **Download CSV** export the current result panel (CSV
 supports array results, including a single value column for dictionary
-predictions). The **Use KiaraDB in your own project** card provides the
+predictions). **Copy as TypeScript** turns the last successfully run query into
+a standalone TypeScript snippet — schema, sample rows, conditions, and the
+matching store call — so you can paste it straight into your own project after
+`npm install @kapoorlabs/kiara-ts` (the success message reminds you of the
+command). If a script fails, the status line adds a targeted hint — for
+example, an unknown operator suggests the exact enum spelling, and a bad
+`fields` value shows a correctly formatted example — so most errors are
+fixable without opening the docs. The run button's shortcut is printed next to
+it (⌘ Enter on Apple devices, Ctrl+Enter elsewhere). The **Use KiaraDB in your
+own project** card provides the
 install command and a verified starter snippet with one-click copy. The layout
 adapts to phone-sized screens, and the **Light / Dark / System** toggle in the
 sidebar controls the color scheme — System follows the device preference, the
