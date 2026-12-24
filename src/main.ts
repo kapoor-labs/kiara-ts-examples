@@ -2,13 +2,15 @@ import "./style.css";
 import { NormalizationProfile, type FieldOptions, type Store } from "@kapoorlabs/kiara-ts";
 import { createScriptEditor } from "./editor.ts";
 import { EXAMPLES, exampleScript } from "./examples.ts";
-import { evaluateScript, executeScriptRequest, type AnyRow } from "./query.ts";
+import { evaluateScript, executeScriptRequest, type AnyRow, type ScriptRequest } from "./query.ts";
 import { createApplicationExamples, type ApplicationExample } from "./application-examples.ts";
 import { PARTS_DEFINITION } from "./parts-finder.ts";
 import { FEATURE_DEMOS, RETAIL_DEFINITION } from "./business-demos.ts";
-import { INSTALL_COMMAND, QUICKSTART_SNIPPET } from "./quickstart.ts";
+import { INSTALL_COMMAND, KIARA_PACKAGE, QUICKSTART_SNIPPET } from "./quickstart.ts";
 import { encodeShareState, readShareState, type ShareState } from "./share.ts";
 import { downloadTextFile, toCsv, toCsvRows } from "./download.ts";
+import { exportSnippet } from "./snippet-export.ts";
+import { errorHint, shortcutLabel } from "./hints.ts";
 import { normalizeThemePreference, resolveTheme, THEME_STORAGE_KEY, type ThemePreference } from "./theme.ts";
 import kiaraVersion from "virtual:kiara-version";
 import {
@@ -72,6 +74,7 @@ app.innerHTML = `
           <div class="card-actions">
             <button id="copy-script" class="secondary-button" type="button">Copy script</button>
             <button id="copy-link" class="secondary-button" type="button">Copy link</button>
+            <button id="copy-typescript" class="secondary-button" type="button">Copy as TypeScript</button>
             <button id="reset-script" class="secondary-button" type="button">Reset script</button>
           </div>
         </div>
@@ -84,6 +87,7 @@ app.innerHTML = `
         <div id="script-editor"></div>
         <div class="actions">
           <button id="run-script" class="primary-button" type="button">Run script</button>
+          <span id="run-shortcut" class="run-hint"></span>
           <span id="status-text" class="status" role="status" aria-live="polite"></span>
         </div>
       </section>
@@ -142,6 +146,8 @@ const heroDismissButton = requireElement<HTMLButtonElement>("#hero-dismiss");
 const heroQuickstartLink = requireElement<HTMLAnchorElement>("#hero-quickstart-link");
 const copyScriptButton = requireElement<HTMLButtonElement>("#copy-script");
 const copyLinkButton = requireElement<HTMLButtonElement>("#copy-link");
+const copyTypeScriptButton = requireElement<HTMLButtonElement>("#copy-typescript");
+const runShortcutHint = requireElement<HTMLElement>("#run-shortcut");
 const copyResultButton = requireElement<HTMLButtonElement>("#copy-result");
 const downloadJsonButton = requireElement<HTMLButtonElement>("#download-json");
 const downloadCsvButton = requireElement<HTMLButtonElement>("#download-csv");
@@ -160,11 +166,18 @@ let shareSyncArmed = false;
 let shareHashTimer: number | undefined;
 let scriptChangeDisposable: { dispose(): void } | undefined;
 let resetConfirmTimer: number | undefined;
+let lastExportableRequest: ScriptRequest | undefined;
 let themePreference = normalizeThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
 
 const systemThemeMedia = window.matchMedia("(prefers-color-scheme: light)");
 const themeColorMetas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
 const themeColorDefaults = themeColorMetas.map((meta) => ({ media: meta.getAttribute("media") ?? "", content: meta.content }));
+
+const isApplePlatform = /Mac|iPhone|iPad|iPod/.test(navigator.platform)
+  || /Mac/.test(navigator.userAgent);
+const runShortcut = shortcutLabel(isApplePlatform);
+runShortcutHint.textContent = runShortcut;
+runScriptButton.title = `Run script (${runShortcut})`;
 
 function applyTheme(): void {
   const theme = resolveTheme(themePreference, systemThemeMedia.matches);
@@ -244,14 +257,17 @@ runScriptButton.addEventListener("click", () => {
   syncShareHash();
   try {
     const started = performance.now();
-    const response = executeScriptRequest(activeStore, evaluateScript(scriptEditor.getValue()));
+    const request = evaluateScript(scriptEditor.getValue());
+    const response = executeScriptRequest(activeStore, request);
+    lastExportableRequest = request;
     const elapsed = performance.now() - started;
     resultOutput.textContent = JSON.stringify(response, null, 2);
     const emptyResult = Array.isArray(response) && response.length === 0;
     setStatus(`Script executed successfully in ${elapsed.toFixed(1)} ms against ${activeStore.getLoadedRowCount().toLocaleString()} indexed records.${emptyResult ? " No rows matched — try removing a condition or widening its values." : ""}`, false);
   } catch (error) {
     resultOutput.textContent = formatError(error);
-    setStatus("Script failed. Review the error details.", true);
+    const hint = errorHint(error);
+    setStatus(`Script failed. Review the error details.${hint ? ` ${hint}` : ""}`, true);
   }
 });
 
@@ -328,6 +344,29 @@ copyScriptButton.addEventListener("click", () =>
   void copyToClipboard(scriptEditor.getValue(), copyScriptButton, "Copy script"));
 copyLinkButton.addEventListener("click", () =>
   void copyToClipboard(buildShareUrl(), copyLinkButton, "Copy link"));
+copyTypeScriptButton.addEventListener("click", () => {
+  if (!lastExportableRequest) {
+    setStatus("Run the script first — the snippet mirrors your latest successful query.", true);
+    return;
+  }
+  if (!activeDataset) {
+    setStatus("Load a dataset before copying a TypeScript snippet.", true);
+    return;
+  }
+  const snippet = exportSnippet(lastExportableRequest, {
+    datasetLabel: activeDataset.label,
+    fields: activeDataset.fields,
+    rows: activeDataset.rows,
+    normalizationProfile: activeDataset.normalizationProfile,
+  });
+  if (snippet === null) {
+    setStatus("This query is specific to the playground and cannot be exported.", true);
+    return;
+  }
+  void copyToClipboard(snippet, copyTypeScriptButton, "Copy as TypeScript").then(() => {
+    setStatus(`Copied a standalone TypeScript snippet — install ${KIARA_PACKAGE} to run it.`, false);
+  });
+});
 downloadJsonButton.addEventListener("click", exportResultJson);
 downloadCsvButton.addEventListener("click", exportResultCsv);
 copyResultButton.addEventListener("click", () =>

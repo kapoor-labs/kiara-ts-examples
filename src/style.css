@@ -286,6 +286,12 @@ summary {
   color: var(--error);
 }
 
+.run-hint {
+  font-size: 0.78rem;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
 #result-output,
 .example-output {
   background: var(--result-bg);
