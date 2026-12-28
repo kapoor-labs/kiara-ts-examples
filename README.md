@@ -346,7 +346,11 @@ predictions). **Copy as TypeScript** turns the last successfully run query into
 a standalone TypeScript snippet — schema, sample rows, conditions, and the
 matching store call — so you can paste it straight into your own project after
 `npm install @kapoorlabs/kiara-ts` (the success message reminds you of the
-command). If a script fails, the status line adds a targeted hint — for
+command). **Preview snippet** shows exactly what will be copied — the generated
+TypeScript, not a promise — and **Download .ts** saves the same snippet as a
+ready-to-run `kiara-query-<dataset>.ts` file. The first successful run also
+points you to these bridge-to-your-project buttons. If a script fails, the
+status line adds a targeted hint — for
 example, an unknown operator suggests the exact enum spelling, and a bad
 `fields` value shows a correctly formatted example — so most errors are
 fixable without opening the docs. The run button's shortcut is printed next to

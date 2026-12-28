@@ -304,6 +304,17 @@ summary {
   white-space: pre-wrap;
 }
 
+.snippet-preview {
+  background: var(--result-bg);
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  padding: 0.75rem;
+  margin: 0.75rem 0 0;
+  max-height: 320px;
+  overflow: auto;
+  font-size: 0.82rem;
+}
+
 .example-controls {
   display: flex;
   flex-wrap: wrap;
