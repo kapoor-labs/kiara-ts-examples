@@ -75,6 +75,8 @@ app.innerHTML = `
             <button id="copy-script" class="secondary-button" type="button">Copy script</button>
             <button id="copy-link" class="secondary-button" type="button">Copy link</button>
             <button id="copy-typescript" class="secondary-button" type="button">Copy as TypeScript</button>
+            <button id="preview-typescript" class="secondary-button" type="button" aria-expanded="false" aria-controls="snippet-preview">Preview snippet</button>
+            <button id="download-typescript" class="secondary-button" type="button">Download .ts</button>
             <button id="reset-script" class="secondary-button" type="button">Reset script</button>
           </div>
         </div>
@@ -85,6 +87,7 @@ app.innerHTML = `
         <p class="editor-help muted">Return a request object or conditions array. <code>Operator</code> is available.
           Press Ctrl+Space for suggestions and Ctrl+Enter (Cmd+Enter on Mac) to run. Selecting an example replaces the script.</p>
         <div id="script-editor"></div>
+        <pre id="snippet-preview" class="snippet-preview" hidden></pre>
         <div class="actions">
           <button id="run-script" class="primary-button" type="button">Run script</button>
           <span id="run-shortcut" class="run-hint"></span>
@@ -147,6 +150,9 @@ const heroQuickstartLink = requireElement<HTMLAnchorElement>("#hero-quickstart-l
 const copyScriptButton = requireElement<HTMLButtonElement>("#copy-script");
 const copyLinkButton = requireElement<HTMLButtonElement>("#copy-link");
 const copyTypeScriptButton = requireElement<HTMLButtonElement>("#copy-typescript");
+const previewTypeScriptButton = requireElement<HTMLButtonElement>("#preview-typescript");
+const downloadTypeScriptButton = requireElement<HTMLButtonElement>("#download-typescript");
+const snippetPreview = requireElement<HTMLElement>("#snippet-preview");
 const runShortcutHint = requireElement<HTMLElement>("#run-shortcut");
 const copyResultButton = requireElement<HTMLButtonElement>("#copy-result");
 const downloadJsonButton = requireElement<HTMLButtonElement>("#download-json");
@@ -167,6 +173,7 @@ let shareHashTimer: number | undefined;
 let scriptChangeDisposable: { dispose(): void } | undefined;
 let resetConfirmTimer: number | undefined;
 let lastExportableRequest: ScriptRequest | undefined;
+let firstSuccessTipShown = false;
 let themePreference = normalizeThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY));
 
 const systemThemeMedia = window.matchMedia("(prefers-color-scheme: light)");
@@ -263,7 +270,12 @@ runScriptButton.addEventListener("click", () => {
     const elapsed = performance.now() - started;
     resultOutput.textContent = JSON.stringify(response, null, 2);
     const emptyResult = Array.isArray(response) && response.length === 0;
-    setStatus(`Script executed successfully in ${elapsed.toFixed(1)} ms against ${activeStore.getLoadedRowCount().toLocaleString()} indexed records.${emptyResult ? " No rows matched — try removing a condition or widening its values." : ""}`, false);
+    const successTip = firstSuccessTipShown
+      ? ""
+      : ` Tip: "Copy as TypeScript" turns this query into a starter file for your own project.`;
+    firstSuccessTipShown = true;
+    if (!snippetPreview.hidden) refreshSnippetPreview();
+    setStatus(`Script executed successfully in ${elapsed.toFixed(1)} ms against ${activeStore.getLoadedRowCount().toLocaleString()} indexed records.${emptyResult ? " No rows matched — try removing a condition or widening its values." : ""}${successTip}`, false);
   } catch (error) {
     resultOutput.textContent = formatError(error);
     const hint = errorHint(error);
@@ -344,14 +356,12 @@ copyScriptButton.addEventListener("click", () =>
   void copyToClipboard(scriptEditor.getValue(), copyScriptButton, "Copy script"));
 copyLinkButton.addEventListener("click", () =>
   void copyToClipboard(buildShareUrl(), copyLinkButton, "Copy link"));
-copyTypeScriptButton.addEventListener("click", () => {
+function buildExportableSnippet(): { ok: true; snippet: string } | { ok: false; message: string } {
   if (!lastExportableRequest) {
-    setStatus("Run the script first — the snippet mirrors your latest successful query.", true);
-    return;
+    return { ok: false, message: "Run the script first — the snippet mirrors your latest successful query." };
   }
   if (!activeDataset) {
-    setStatus("Load a dataset before copying a TypeScript snippet.", true);
-    return;
+    return { ok: false, message: "Load a dataset before working with a TypeScript snippet." };
   }
   const snippet = exportSnippet(lastExportableRequest, {
     datasetLabel: activeDataset.label,
@@ -360,12 +370,46 @@ copyTypeScriptButton.addEventListener("click", () => {
     normalizationProfile: activeDataset.normalizationProfile,
   });
   if (snippet === null) {
-    setStatus("This query is specific to the playground and cannot be exported.", true);
+    return { ok: false, message: "This query is specific to the playground and cannot be exported." };
+  }
+  return { ok: true, snippet };
+}
+
+function refreshSnippetPreview(): void {
+  const outcome = buildExportableSnippet();
+  snippetPreview.textContent = outcome.ok
+    ? outcome.snippet
+    : `// ${outcome.message}`;
+}
+
+copyTypeScriptButton.addEventListener("click", () => {
+  const outcome = buildExportableSnippet();
+  if (!outcome.ok) {
+    setStatus(outcome.message, true);
     return;
   }
-  void copyToClipboard(snippet, copyTypeScriptButton, "Copy as TypeScript").then(() => {
+  void copyToClipboard(outcome.snippet, copyTypeScriptButton, "Copy as TypeScript").then(() => {
     setStatus(`Copied a standalone TypeScript snippet — install ${KIARA_PACKAGE} to run it.`, false);
   });
+});
+downloadTypeScriptButton.addEventListener("click", () => {
+  const outcome = buildExportableSnippet();
+  if (!outcome.ok) {
+    setStatus(outcome.message, true);
+    return;
+  }
+  const filename = `kiara-query-${activeDataset?.id ?? "snippet"}.ts`;
+  if (downloadTextFile(filename, outcome.snippet, "text/x-typescript")) {
+    setStatus(`Snippet downloaded as ${filename}.`, false);
+  } else {
+    setStatus("Download failed — use Copy as TypeScript instead.", true);
+  }
+});
+previewTypeScriptButton.addEventListener("click", () => {
+  const opening = snippetPreview.hidden;
+  snippetPreview.hidden = !opening;
+  previewTypeScriptButton.setAttribute("aria-expanded", String(opening));
+  if (opening) refreshSnippetPreview();
 });
 downloadJsonButton.addEventListener("click", exportResultJson);
 downloadCsvButton.addEventListener("click", exportResultCsv);
