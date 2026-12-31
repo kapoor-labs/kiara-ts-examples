@@ -1,7 +1,7 @@
 import "./style.css";
 import { NormalizationProfile, type FieldOptions, type Store } from "@kapoorlabs/kiara-ts";
 import { createScriptEditor } from "./editor.ts";
-import { EXAMPLES, exampleScript } from "./examples.ts";
+import { EXAMPLES, exampleScript, type QueryExample } from "./examples.ts";
 import { evaluateScript, executeScriptRequest, type AnyRow, type ScriptRequest } from "./query.ts";
 import { createApplicationExamples, type ApplicationExample } from "./application-examples.ts";
 import { PARTS_DEFINITION } from "./parts-finder.ts";
@@ -425,14 +425,20 @@ document.querySelectorAll<HTMLButtonElement>(".copy-button[data-copy-target]").f
 function heroQuickstartScroll(): void {
   heroQuickstartLink.addEventListener("click", (event) => {
     event.preventDefault();
-    document.querySelector("#quickstart-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelector("#quickstart-card")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   });
 }
 
 function buildSharePath(): string {
+  const script = scriptEditor.getValue();
+  const example = activeDataset
+    ? EXAMPLES[activeDataset.id]?.find((item) => item.id === exampleSelect.value && exampleScript(item) === script)
+    : undefined;
   const state: ShareState = {
     datasetId: activeDataset?.id ?? selectedId,
-    script: scriptEditor.getValue(),
+    script,
+    ...(example ? { exampleId: example.id } : {}),
   };
   return `${window.location.pathname}${window.location.search}#${encodeShareState(state)}`;
 }
@@ -501,6 +507,15 @@ async function restoreSharedQuery(state: ShareState): Promise<void> {
     setStatus(`Shared dataset "${state.datasetId}" is unavailable — loaded ${definition.label} instead.`, true);
   }
   scriptEditor.setValue(state.script);
+  if (state.exampleId) {
+    const example = EXAMPLES[definition.id]?.find(
+      (item) => item.id === state.exampleId && exampleScript(item) === state.script,
+    );
+    if (example) {
+      exampleSelect.value = example.id;
+      updateExampleInfo(example);
+    }
+  }
   runScriptButton.click();
 }
 
@@ -675,10 +690,14 @@ function loadSelectedExample(): void {
   if (!activeDataset) return;
   const example = EXAMPLES[activeDataset.id]?.find((item) => item.id === exampleSelect.value);
   scriptEditor.setValue(selectedExampleScript());
-  exampleDescription.textContent = example?.description ?? "The store contains the entire CSV. The result limit controls returned rows, not loaded records.";
-  exampleExpected.textContent = example ? `Expected: ${example.expected}` : "";
+  updateExampleInfo(example);
   resultOutput.textContent = "";
   setStatus(example?.error ? "This example intentionally produces an error." : "Script ready to run.", false);
+}
+
+function updateExampleInfo(example: QueryExample | undefined): void {
+  exampleDescription.textContent = example?.description ?? "The store contains the entire CSV. The result limit controls returned rows, not loaded records.";
+  exampleExpected.textContent = example ? `Expected: ${example.expected}` : "";
 }
 
 function toUploadedDataset(raw: unknown): PlaygroundDataset {
